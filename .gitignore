@@ -1,0 +1,5 @@
+ios/build/
+ios/ipa_stage/
+ios/Bingr.xcodeproj/
+*.ipa
+*.zip

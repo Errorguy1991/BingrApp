@@ -1,0 +1,61 @@
+name: Build Bingr iOS & iPadOS IPA
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build Unsigned IPA (iOS & iPadOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build Bingr.app (Release, Unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project Bingr.xcodeproj \
+            -scheme Bingr \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONLY_ACTIVE_ARCH=NO \
+            clean build
+
+      - name: Package .ipa for SideStore / Sideloadly
+        working-directory: ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/Bingr.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: Bingr.app not found at $APP_PATH"
+            exit 1
+          fi
+          mkdir -p ipa_stage/Payload
+          cp -R "$APP_PATH" ipa_stage/Payload/
+          cd ipa_stage
+          zip -r -y "../Bingr-iOS-iPadOS.ipa" Payload
+          cd ..
+          ls -lh Bingr-iOS-iPadOS.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bingr-iOS-iPadOS-IPA
+          path: ios/Bingr-iOS-iPadOS.ipa
+          retention-days: 90
