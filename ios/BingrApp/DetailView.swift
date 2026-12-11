@@ -88,7 +88,7 @@ struct DetailView: View {
                                     watchlist.contains(item) ? "In My Space" : "Watchlist",
                                     systemImage: watchlist.contains(item) ? "checkmark" : "plus"
                                 )
-                                .font(.subheadline.semibold())
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 12)
@@ -144,7 +144,7 @@ struct DetailView: View {
                                                 .foregroundColor(.white)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text("Episode \(ep)")
-                                                    .font(.subheadline.semibold())
+                                                    .font(.subheadline.weight(.semibold))
                                                     .foregroundColor(.white)
                                                 Text("S\(currentSeason.season) · E\(ep)")
                                                     .font(.caption2)

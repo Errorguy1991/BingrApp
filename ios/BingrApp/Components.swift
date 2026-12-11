@@ -104,90 +104,94 @@ struct HeroBannerView: View {
         if !items.isEmpty {
             TabView(selection: $currentIndex) {
                 ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { idx, item in
-                    ZStack(alignment: .bottomLeading) {
-                        AsyncImage(url: URL(string: item.backdrop ?? item.poster ?? "")) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            default:
-                                Rectangle().fill(Color.white.opacity(0.08))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 440)
-                        .clipped()
-
-                        LinearGradient(
-                            colors: [.clear, .black.opacity(0.55), .black],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 8) {
-                                Text(item.displayType.uppercased())
-                                    .font(.caption2.bold())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color.white.opacity(0.18), in: Capsule())
-                                Label(item.displayRating, systemImage: "star.fill")
-                                    .font(.caption.bold())
-                                    .foregroundColor(.yellow)
-                                if let yr = item.year, !yr.isEmpty {
-                                    Text(yr)
-                                        .font(.caption)
-                                        .foregroundColor(.white.opacity(0.8))
-                                }
-                            }
-                            .foregroundColor(.white)
-
-                            Text(item.title)
-                                .font(.largeTitle.bold())
-                                .foregroundColor(.white)
-                                .lineLimit(2)
-
-                            if let ov = item.overview, !ov.isEmpty {
-                                Text(ov)
-                                    .font(.subheadline)
-                                    .foregroundColor(.white.opacity(0.8))
-                                    .lineLimit(2)
-                                    .frame(maxWidth: 560, alignment: .leading)
-                            }
-
-                            HStack(spacing: 12) {
-                                Button {
-                                    onWatch(item)
-                                } label: {
-                                    Label("Watch Now", systemImage: "play.fill")
-                                        .font(.subheadline.bold())
-                                        .foregroundColor(.black)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 11)
-                                        .background(Color.white, in: Capsule())
-                                }
-
-                                Button {
-                                    onDetails(item)
-                                } label: {
-                                    Label("See More", systemImage: "info.circle")
-                                        .font(.subheadline.semibold())
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 18)
-                                        .padding(.vertical, 11)
-                                        .background(Color.white.opacity(0.16), in: Capsule())
-                                }
-                            }
-                            .padding(.top, 4)
-                        }
-                        .padding(24)
-                    }
-                    .tag(idx)
+                    heroSlide(item)
+                        .tag(idx)
                 }
             }
             .frame(height: 440)
             .tabViewStyle(.page(indexDisplayMode: .automatic))
+        }
+    }
+
+    private func heroSlide(_ item: MediaItem) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            AsyncImage(url: URL(string: item.backdrop ?? item.poster ?? "")) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                default:
+                    Rectangle().fill(Color.white.opacity(0.08))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 440)
+            .clipped()
+
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.55), .black],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(item.displayType.uppercased())
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.18), in: Capsule())
+                    Label(item.displayRating, systemImage: "star.fill")
+                        .font(.caption.bold())
+                        .foregroundColor(.yellow)
+                    if let yr = item.year, !yr.isEmpty {
+                        Text(yr)
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                }
+                .foregroundColor(.white)
+
+                Text(item.title)
+                    .font(.largeTitle.bold())
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+
+                if let ov = item.overview, !ov.isEmpty {
+                    Text(ov)
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.8))
+                        .lineLimit(2)
+                        .frame(maxWidth: 560, alignment: .leading)
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        onWatch(item)
+                    } label: {
+                        Label("Watch Now", systemImage: "play.fill")
+                            .font(.subheadline.bold())
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 11)
+                            .background(Color.white, in: Capsule())
+                    }
+
+                    Button {
+                        onDetails(item)
+                    } label: {
+                        Label("See More", systemImage: "info.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 11)
+                            .background(Color.white.opacity(0.16), in: Capsule())
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .padding(24)
         }
     }
 }
