@@ -45,6 +45,13 @@ struct MediaItem: Codable, Identifiable, Hashable {
     }
 }
 
+struct TrailerInfo: Codable {
+    let provider: String?
+    let key: String?
+    let url: String?
+    let embed: String?
+}
+
 struct MediaDetail: Codable {
     let id: Int
     let type: String?
@@ -63,10 +70,11 @@ struct MediaDetail: Codable {
     let genres: [String]?
     let seasons: [SeasonInfo]?
     let similars: [MediaItem]?
+    let trailer: TrailerInfo?
 
     enum CodingKeys: String, CodingKey {
         case id, type, title, year, poster, backdrop, logo, rating, overview
-        case certification, runtime, status, genres, seasons, similars
+        case certification, runtime, status, genres, seasons, similars, trailer
         case backdropOriginal = "backdrop_original"
         case imdbId = "imdb_id"
     }

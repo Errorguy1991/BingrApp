@@ -130,13 +130,13 @@ struct ContentView: View {
     private func tabContent(for tab: NavTab) -> some View {
         switch tab {
         case .home:
-            HomeView(filterMode: "all", onSelect: openDetail, onWatch: quickWatch)
+            HomeView(filterMode: "all", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
         case .movies:
-            HomeView(filterMode: "movie", onSelect: openDetail, onWatch: quickWatch)
+            HomeView(filterMode: "movie", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
         case .tv:
-            HomeView(filterMode: "tv", onSelect: openDetail, onWatch: quickWatch)
+            HomeView(filterMode: "tv", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
         case .anime:
-            HomeView(filterMode: "anime", onSelect: openDetail, onWatch: quickWatch)
+            HomeView(filterMode: "anime", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
         case .search:
             ExploreView(onSelect: openDetail)
         case .space:
