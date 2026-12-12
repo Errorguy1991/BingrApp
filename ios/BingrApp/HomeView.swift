@@ -11,7 +11,7 @@ struct HomeView: View {
 
     @State private var heroItems: [MediaItem] = []
     @State private var heroLogos: [Int: String] = [:]
-    @State private var heroTrailers: [Int: String] = [:]
+    @State private var heroTrailers: [Int: URL] = [:]
     @State private var trendingMovies: [MediaItem] = []
     @State private var newMovies: [MediaItem] = []
     @State private var popularTV: [MediaItem] = []
@@ -185,15 +185,14 @@ struct HomeView: View {
             let slides = Array(heroItems.prefix(6))
             Task {
                 for item in slides {
-                    if let detail = try? await BingrAPI.shared.details(type: item.mediaType, id: item.id) {
-                        await MainActor.run {
-                            if let logo = detail.logo, !logo.isEmpty {
-                                heroLogos[item.id] = logo
-                            }
-                            if let key = detail.trailer?.key, !key.isEmpty {
-                                heroTrailers[item.id] = key
-                            }
-                        }
+                    async let detailReq = BingrAPI.shared.details(type: item.mediaType, id: item.id)
+                    async let trailerReq = BingrAPI.shared.directTrailer(type: item.mediaType, id: item.id)
+
+                    if let detail = try? await detailReq, let logo = detail.logo, !logo.isEmpty {
+                        await MainActor.run { heroLogos[item.id] = logo }
+                    }
+                    if let trailerURL = try? await trailerReq {
+                        await MainActor.run { heroTrailers[item.id] = trailerURL }
                     }
                 }
             }

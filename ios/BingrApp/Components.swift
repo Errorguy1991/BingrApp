@@ -1,5 +1,5 @@
 import SwiftUI
-import WebKit
+import AVFoundation
 
 /// Exact Bingr website logo cropped from bingr.ac
 struct BingrLogoMark: View {
@@ -13,59 +13,78 @@ struct BingrLogoMark: View {
     }
 }
 
-/// Auto-playing muted looping trailer background for Hero Banner
-struct HeroTrailerWebView: UIViewRepresentable {
-    let youtubeKey: String
+/// Native AVPlayer looping video layer for Hero Banner (direct IMDb MP4/HLS from api.bingr.ac)
+struct HeroVideoPlayerView: UIViewRepresentable {
+    let url: URL
     let isMuted: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-
-        let webView = WKWebView(frame: .zero, configuration: config)
-        webView.isUserInteractionEnabled = false
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.isScrollEnabled = false
-        webView.scrollView.backgroundColor = .clear
-        context.coordinator.loadedKey = youtubeKey
-        context.coordinator.lastMuted = isMuted
-        loadEmbed(into: webView, key: youtubeKey, muted: isMuted)
-        return webView
+    func makeUIView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
+        context.coordinator.configure(view: view, url: url, isMuted: isMuted)
+        return view
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        if context.coordinator.loadedKey != youtubeKey {
-            context.coordinator.loadedKey = youtubeKey
-            context.coordinator.lastMuted = isMuted
-            loadEmbed(into: webView, key: youtubeKey, muted: isMuted)
-        } else if context.coordinator.lastMuted != isMuted {
-            context.coordinator.lastMuted = isMuted
-            let fn = isMuted ? "mute" : "unMute"
-            let js = "document.querySelector('iframe')?.contentWindow?.postMessage('{\"event\":\"command\",\"func\":\"\(fn)\",\"args\":\"\"}','*');"
-            webView.evaluateJavaScript(js, completionHandler: nil)
-        }
+    func updateUIView(_ uiView: PlayerLayerView, context: Context) {
+        context.coordinator.update(view: uiView, url: url, isMuted: isMuted)
     }
 
-    private func loadEmbed(into webView: WKWebView, key: String, muted: Bool) {
-        let m = muted ? 1 : 0
-        let html = """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-        <style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}
-        iframe{position:absolute;top:50%;left:50%;width:177.78vh;height:100vh;min-width:100%;min-height:56.25vw;transform:translate(-50%,-50%) scale(1.12);border:0;pointer-events:none}</style>
-        </head><body>
-        <iframe src="https://www.youtube.com/embed/\(key)?autoplay=1&mute=\(m)&controls=0&loop=1&playlist=\(key)&playsinline=1&enablejsapi=1&modestbranding=1&rel=0&showinfo=0&iv_load_policy=3" allow="autoplay; encrypted-media"></iframe>
-        </body></html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://www.youtube.com"))
+    static func dismantleUIView(_ uiView: PlayerLayerView, coordinator: Coordinator) {
+        coordinator.teardown()
+    }
+
+    final class PlayerLayerView: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 
     final class Coordinator {
-        var loadedKey: String = ""
-        var lastMuted: Bool = true
+        private var player: AVPlayer?
+        private var currentURL: URL?
+        private var loopObserver: NSObjectProtocol?
+
+        func configure(view: PlayerLayerView, url: URL, isMuted: Bool) {
+            currentURL = url
+            let item = AVPlayerItem(url: url)
+            let p = AVPlayer(playerItem: item)
+            p.isMuted = isMuted
+            p.actionAtItemEnd = .none
+            view.playerLayer.player = p
+            view.playerLayer.videoGravity = .resizeAspectFill
+            view.backgroundColor = .clear
+
+            loopObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item,
+                queue: .main
+            ) { _ in
+                p.seek(to: .zero)
+                p.play()
+            }
+
+            p.play()
+            self.player = p
+        }
+
+        func update(view: PlayerLayerView, url: URL, isMuted: Bool) {
+            if currentURL != url {
+                teardown()
+                configure(view: view, url: url, isMuted: isMuted)
+            } else {
+                player?.isMuted = isMuted
+            }
+        }
+
+        func teardown() {
+            if let obs = loopObserver {
+                NotificationCenter.default.removeObserver(obs)
+                loopObserver = nil
+            }
+            player?.pause()
+            player = nil
+            currentURL = nil
+        }
     }
 }
 
@@ -293,44 +312,44 @@ struct HeroBannerView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let items: [MediaItem]
     let heroLogos: [Int: String]
-    let heroTrailers: [Int: String]
+    let heroTrailers: [Int: URL]
     let onWatch: (MediaItem) -> Void
     let onDetails: (MediaItem) -> Void
     @State private var currentIndex = 0
     @State private var isMuted = true
 
     private var heroHeight: CGFloat {
-        sizeClass == .regular ? 520 : 430
+        sizeClass == .regular ? 520 : 440
     }
 
     var body: some View {
         if !items.isEmpty {
-            TabView(selection: $currentIndex) {
-                ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { idx, item in
-                    heroSlide(item, isActive: idx == currentIndex)
-                        .tag(idx)
+            GeometryReader { geo in
+                TabView(selection: $currentIndex) {
+                    ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { idx, item in
+                        heroSlide(item, width: geo.size.width, isActive: idx == currentIndex)
+                            .tag(idx)
+                    }
                 }
+                .frame(width: geo.size.width, height: heroHeight)
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
             }
             .frame(height: heroHeight)
-            .tabViewStyle(.page(indexDisplayMode: .automatic))
         }
     }
 
-    private func heroSlide(_ item: MediaItem, isActive: Bool) -> some View {
+    private func heroSlide(_ item: MediaItem, width: CGFloat, isActive: Bool) -> some View {
         ZStack(alignment: .bottomLeading) {
             RemoteImage(urlString: item.backdropOriginal ?? item.backdrop ?? item.poster) {
                 Rectangle().fill(Color.white.opacity(0.05))
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: heroHeight)
+            .frame(width: width, height: heroHeight)
             .clipped()
 
-            if isActive, let trailerKey = heroTrailers[item.id], !trailerKey.isEmpty {
-                HeroTrailerWebView(youtubeKey: trailerKey, isMuted: isMuted)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: heroHeight)
+            if isActive, let trailerURL = heroTrailers[item.id] {
+                HeroVideoPlayerView(url: trailerURL, isMuted: isMuted)
+                    .frame(width: width, height: heroHeight)
                     .clipped()
-                    .opacity(0.9)
             }
 
             LinearGradient(
@@ -338,11 +357,14 @@ struct HeroBannerView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
+            .frame(width: width, height: heroHeight)
+
             LinearGradient(
                 colors: [.black.opacity(0.75), .black.opacity(0.2), .clear],
                 startPoint: .leading,
                 endPoint: .trailing
             )
+            .frame(width: width, height: heroHeight)
 
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -350,7 +372,7 @@ struct HeroBannerView: View {
                         RemoteImage(urlString: logoUrl, contentMode: .fit) {
                             heroTitleText(item.title)
                         }
-                        .frame(maxWidth: sizeClass == .regular ? 340 : 240, maxHeight: sizeClass == .regular ? 110 : 80, alignment: .leading)
+                        .frame(maxWidth: min(width - 80, sizeClass == .regular ? 340 : 240), maxHeight: sizeClass == .regular ? 110 : 80, alignment: .leading)
                     } else {
                         heroTitleText(item.title)
                     }
@@ -378,7 +400,7 @@ struct HeroBannerView: View {
                             .font(.subheadline)
                             .foregroundColor(.white.opacity(0.78))
                             .lineLimit(2)
-                            .frame(maxWidth: 520, alignment: .leading)
+                            .frame(maxWidth: min(width - 80, 520), alignment: .leading)
                     }
 
                     HStack(spacing: 12) {
@@ -408,7 +430,7 @@ struct HeroBannerView: View {
                     .padding(.top, 2)
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
                 if heroTrailers[item.id] != nil {
                     Button {
@@ -423,14 +445,17 @@ struct HeroBannerView: View {
                     }
                 }
             }
+            .frame(width: max(0, width - (sizeClass == .regular ? 56 : 36)), alignment: .leading)
             .padding(.horizontal, sizeClass == .regular ? 28 : 18)
-            .padding(.bottom, 34)
+            .padding(.bottom, 38)
         }
+        .frame(width: width, height: heroHeight)
+        .clipped()
     }
 
     private func heroTitleText(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: sizeClass == .regular ? 36 : 28, weight: .bold, design: .default))
+            .font(.system(size: sizeClass == .regular ? 36 : 26, weight: .bold, design: .default))
             .foregroundColor(.white)
             .lineLimit(2)
             .shadow(color: .black.opacity(0.6), radius: 8)

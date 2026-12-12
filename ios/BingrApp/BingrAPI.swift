@@ -60,6 +60,15 @@ final class BingrAPI {
         return resp.results
     }
 
+    func directTrailer(type: String, id: Int) async throws -> URL? {
+        let url = URL(string: "\(baseURL)/trailer/\(type)/\(id)")!
+        let resp: DirectTrailerResponse = try await fetch(url)
+        if let raw = resp.best?.url ?? resp.all?.first?.url, let u = URL(string: raw) {
+            return u
+        }
+        return nil
+    }
+
     private func fetch<T: Decodable>(_ url: URL) async throws -> T {
         var req = URLRequest(url: url)
         req.setValue("https://bingr.ac", forHTTPHeaderField: "Origin")

@@ -53,6 +53,18 @@ struct TrailerInfo: Codable {
     let embed: String?
 }
 
+struct DirectTrailerStream: Codable {
+    let url: String?
+    let mime: String?
+    let quality: String?
+}
+
+struct DirectTrailerResponse: Codable {
+    let provider: String?
+    let best: DirectTrailerStream?
+    let all: [DirectTrailerStream]?
+}
+
 struct MediaDetail: Codable {
     let id: Int
     let type: String?
