@@ -1,6 +1,6 @@
 import Foundation
 import WebKit
-import NetworkExtension
+import UIKit
 
 @MainActor
 final class AdBlocker: ObservableObject {
@@ -8,7 +8,7 @@ final class AdBlocker: ObservableObject {
 
     @Published private(set) var contentRuleList: WKContentRuleList?
     @Published var ublockProfileKey: String = "maximum-lesson-siren-normal"
-    @Published var dnsStatusText: String = "uBlockDNS Ready (maximum-lesson-siren-normal)"
+    @Published var statusMessage: String = "In-App Ad & Popup Blocker Active"
 
     private init() {
         compileRules()
@@ -16,7 +16,12 @@ final class AdBlocker: ObservableObject {
 
     var ublockDoHURL: String {
         let key = ublockProfileKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "https://ublockdns.com/\(key.isEmpty ? "maximum-lesson-siren-normal" : key)"
+        return "https://dns.ublockdns.com/\(key.isEmpty ? "maximum-lesson-siren-normal" : key)"
+    }
+
+    func copyProfileKey() {
+        UIPasteboard.general.string = ublockProfileKey
+        statusMessage = "Copied '\(ublockProfileKey)' — paste in uBlockDNS to download .mobileconfig"
     }
 
     func compileRules() {
@@ -32,6 +37,7 @@ final class AdBlocker: ObservableObject {
             blockRule(".*doubleclick\\.net.*"),
             blockRule(".*googlesyndication\\.com.*"),
             blockRule(".*googleadservices\\.com.*"),
+            blockRule(".*googletagmanager\\.com.*"),
             blockRule(".*popads\\.net.*"),
             blockRule(".*popcash\\.net.*"),
             blockRule(".*propellerads\\.com.*"),
@@ -41,14 +47,16 @@ final class AdBlocker: ObservableObject {
             blockRule(".*hilltopads\\.net.*"),
             blockRule(".*onclickalgo\\.com.*"),
             blockRule(".*adsco\\.re.*"),
-            blockRule(".*mc\\.yandex\\.ru.*")
+            blockRule(".*mc\\.yandex\\.ru.*"),
+            blockRule(".*acscdn\\.com.*"),
+            blockRule(".*betterbanners\\.org.*")
         ]
 
         guard let data = try? JSONSerialization.data(withJSONObject: rules),
               let json = String(data: data, encoding: .utf8) else { return }
 
         WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "BingrAdBlockerRules",
+            forIdentifier: "BingrAdBlockerRulesV2",
             encodedContentRuleList: json
         ) { [weak self] list, error in
             if let error = error {
@@ -72,16 +80,14 @@ final class AdBlocker: ObservableObject {
         (function() {
             try { sessionStorage.setItem('bingr_ads_off', '1'); } catch (e) {}
             try { localStorage.setItem('bingr_ads_off', '1'); } catch (e) {}
-            // Block popup/popunder windows
             window.open = function() { return null; };
-            // Suppress ad overlay clicks
             const origCreate = document.createElement.bind(document);
             document.createElement = function(tag) {
                 const el = origCreate(tag);
                 if (typeof tag === 'string' && tag.toLowerCase() === 'script') {
                     const origSet = el.setAttribute.bind(el);
                     el.setAttribute = function(k, v) {
-                        if (k === 'src' && typeof v === 'string' && /droppytutto|serapiscossie|popads|adsterra|propeller/i.test(v)) {
+                        if (k === 'src' && typeof v === 'string' && /droppytutto|serapiscossie|popads|adsterra|propeller|acscdn|exoclick/i.test(v)) {
                             return;
                         }
                         return origSet(k, v);
@@ -92,32 +98,5 @@ final class AdBlocker: ObservableObject {
         })();
         """
         return WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false)
-    }
-
-    func applySystemDNS() {
-        guard #available(iOS 14.0, *) else { return }
-        let manager = NEDNSSettingsManager.shared()
-        manager.loadFromPreferences { [weak self] error in
-            guard let self = self else { return }
-            if let error = error {
-                Task { @MainActor in
-                    self.dnsStatusText = "DNS load note: \(error.localizedDescription)"
-                }
-                return
-            }
-            let doh = NEDNSOverHTTPSSettings(servers: ["1.1.1.1", "1.0.0.1"])
-            doh.serverURL = URL(string: self.ublockDoHURL)
-            manager.dnsSettings = doh
-            manager.localizedDescription = "Bingr uBlockDNS (\(self.ublockProfileKey))"
-            manager.saveToPreferences { saveError in
-                Task { @MainActor in
-                    if let saveError = saveError {
-                        self.dnsStatusText = "In-app blocker active (System DNS requires paid entitlement: \(saveError.localizedDescription))"
-                    } else {
-                        self.dnsStatusText = "uBlockDNS Active: \(self.ublockDoHURL)"
-                    }
-                }
-            }
-        }
     }
 }

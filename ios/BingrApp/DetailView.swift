@@ -12,31 +12,35 @@ struct DetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 22) {
                 // Hero Backdrop
                 ZStack(alignment: .bottomLeading) {
-                    AsyncImage(url: URL(string: detail?.backdropOriginal ?? detail?.backdrop ?? item.backdrop ?? item.poster ?? "")) { phase in
-                        switch phase {
-                        case .success(let img):
-                            img.resizable().aspectRatio(contentMode: .fill)
-                        default:
-                            Rectangle().fill(Color.white.opacity(0.08))
-                        }
+                    RemoteImage(urlString: detail?.backdropOriginal ?? detail?.backdrop ?? item.backdrop ?? item.poster) {
+                        Rectangle().fill(Color.white.opacity(0.06))
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 360)
+                    .frame(height: 400)
                     .clipped()
 
                     LinearGradient(
-                        colors: [.clear, .black.opacity(0.65), .black],
+                        colors: [.clear, .black.opacity(0.55), .black],
                         startPoint: .top,
                         endPoint: .bottom
                     )
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(detail?.title ?? item.title)
-                            .font(.largeTitle.bold())
-                            .foregroundColor(.white)
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let logo = detail?.logo, !logo.isEmpty, !logo.lowercased().hasSuffix(".svg") {
+                            RemoteImage(urlString: logo, contentMode: .fit) {
+                                Text(detail?.title ?? item.title)
+                                    .font(.largeTitle.bold())
+                                    .foregroundColor(.white)
+                            }
+                            .frame(maxWidth: 340, maxHeight: 100, alignment: .leading)
+                        } else {
+                            Text(detail?.title ?? item.title)
+                                .font(.largeTitle.bold())
+                                .foregroundColor(.white)
+                        }
 
                         HStack(spacing: 10) {
                             Label(item.displayRating, systemImage: "star.fill")
@@ -51,7 +55,7 @@ struct DetailView: View {
                                 Text(cert)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                                    .background(Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
                             }
                         }
                         .font(.caption.bold())
@@ -92,7 +96,8 @@ struct DetailView: View {
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.16), in: Capsule())
+                                .background(Color.black.opacity(0.45), in: Capsule())
+                                .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
                             }
                         }
                         .padding(.top, 4)
@@ -105,7 +110,7 @@ struct DetailView: View {
                     Text(ov)
                         .font(.body)
                         .foregroundColor(.white.opacity(0.85))
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 24)
                 }
 
                 // Seasons & Episodes (for TV Series)
@@ -124,7 +129,7 @@ struct DetailView: View {
                             .pickerStyle(.menu)
                             .tint(.white)
                         }
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 24)
 
                         if let currentSeason = seasons.first(where: { $0.season == selectedSeason }) ?? seasons.first {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
@@ -157,7 +162,7 @@ struct DetailView: View {
                                     }
                                 }
                             }
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, 24)
                         }
                     }
                 }
@@ -169,6 +174,7 @@ struct DetailView: View {
             }
             .padding(.bottom, 40)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(Color.black)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: item.id) {

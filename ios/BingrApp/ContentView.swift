@@ -3,27 +3,28 @@ import SwiftUI
 enum NavTab: String, CaseIterable, Identifiable {
     case home = "Home"
     case search = "Search"
-    case movies = "Movies"
     case tv = "TV Shows"
     case anime = "Anime"
+    case movies = "Movies"
     case space = "My Space"
 
     var id: String { rawValue }
 
     var icon: String {
         switch self {
-        case .home: return "house.fill"
+        case .home: return "house"
         case .search: return "magnifyingglass"
-        case .movies: return "film.fill"
-        case .tv: return "tv.fill"
-        case .anime: return "sparkles.tv.fill"
-        case .space: return "bookmark.fill"
+        case .tv: return "tv"
+        case .anime: return "sparkles"
+        case .movies: return "film"
+        case .space: return "person.circle"
         }
     }
 }
 
 struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var watchlist: WatchlistStore
     @EnvironmentObject private var adBlocker: AdBlocker
 
@@ -34,15 +35,16 @@ struct ContentView: View {
     var body: some View {
         Group {
             if sizeClass == .regular {
-                // iPadOS Left Sidebar Rail
-                HStack(spacing: 0) {
-                    sidebarRail
-                    Divider().background(Color.white.opacity(0.1))
+                // iPadOS: Floating transparent gradient icon rail over full-bleed content (matching bingr.ac)
+                ZStack(alignment: .leading) {
                     mainNavigation
+                        .padding(.leading, 72)
+
+                    sidebarRail
                 }
                 .background(Color.black)
             } else {
-                // iPhone Bottom TabView
+                // iPhone: Clean dark bottom TabView
                 TabView(selection: $selectedTab) {
                     ForEach(NavTab.allCases) { tab in
                         NavigationStack(path: $path) {
@@ -66,18 +68,16 @@ struct ContentView: View {
     }
 
     private var sidebarRail: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "play.square.stack.fill")
-                    .font(.title2)
-                    .foregroundColor(.white)
-                Text("Bingr")
-                    .font(.title3.bold())
-                    .foregroundColor(.white)
+        VStack(spacing: 22) {
+            Button {
+                selectedTab = .home
+                path.removeAll()
+            } label: {
+                BingrLogoMark(size: 36)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 20)
-            .padding(.bottom, 16)
+            .buttonStyle(.plain)
+            .padding(.top, 22)
+            .padding(.bottom, 10)
 
             ForEach(NavTab.allCases) { tab in
                 let isSelected = selectedTab == tab
@@ -85,40 +85,35 @@ struct ContentView: View {
                     selectedTab = tab
                     path.removeAll()
                 } label: {
-                    HStack(spacing: 14) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(isSelected ? Color.white : Color.clear)
-                            .frame(width: 3, height: 22)
+                    ZStack(alignment: .leading) {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.white)
+                                .frame(width: 3, height: 24)
+                        }
+
                         Image(systemName: tab.icon)
-                            .frame(width: 22)
-                        Text(tab.rawValue)
-                            .font(.subheadline.weight(isSelected ? .bold : .medium))
-                        Spacer()
+                            .font(.system(size: isSelected ? 22 : 20, weight: isSelected ? .semibold : .light))
+                            .foregroundColor(isSelected ? .white : .white.opacity(0.55))
+                            .frame(maxWidth: .infinity)
                     }
-                    .foregroundColor(isSelected ? .white : .white.opacity(0.6))
-                    .padding(.vertical, 10)
-                    .padding(.trailing, 14)
-                    .background(isSelected ? Color.white.opacity(0.1) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                    .frame(height: 36)
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 8)
             }
 
             Spacer()
-
-            VStack(alignment: .leading, spacing: 4) {
-                Label("Ad-Free Active", systemImage: "shield.checkmark.fill")
-                    .font(.caption.bold())
-                    .foregroundColor(.green)
-                Text("uBlockDNS: \(adBlocker.ublockProfileKey)")
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.5))
-                    .lineLimit(1)
-            }
-            .padding(16)
         }
-        .frame(width: 210)
-        .background(Color.black)
+        .frame(width: 72)
+        .frame(maxHeight: .infinity)
+        .background(
+            LinearGradient(
+                colors: [.black.opacity(0.92), .black.opacity(0.65), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .ignoresSafeArea()
+        )
     }
 
     private var mainNavigation: some View {
@@ -155,44 +150,59 @@ struct ContentView: View {
                 Text("My Space")
                     .font(.largeTitle.bold())
                     .foregroundColor(.white)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 20)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 24)
 
-                // uBlockDNS & Ad-Free Card
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("Ad-Free & uBlockDNS", systemImage: "shield.checkmark.fill")
-                        .font(.headline)
-                        .foregroundColor(.green)
-                    Text(adBlocker.dnsStatusText)
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.75))
+                // Ad-Free & uBlockDNS Card (no paid entitlement needed)
+                VStack(alignment: .leading, spacing: 12) {
                     HStack {
+                        Label(adBlocker.statusMessage, systemImage: "shield.checkmark.fill")
+                            .font(.headline)
+                            .foregroundColor(.green)
+                        Spacer()
+                    }
+                    Text("Profile Key: \(adBlocker.ublockProfileKey)")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.7))
+
+                    HStack(spacing: 12) {
                         TextField("uBlockDNS Profile Key", text: $adBlocker.ublockProfileKey)
                             .textFieldStyle(.roundedBorder)
-                        Button("Apply System DNS") {
-                            adBlocker.applySystemDNS()
+                            .frame(maxWidth: 320)
+
+                        Button("Copy Key") {
+                            adBlocker.copyProfileKey()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.white)
                         .foregroundColor(.black)
+
+                        Button("Install DNS Profile") {
+                            adBlocker.copyProfileKey()
+                            if let url = URL(string: "https://ublockdns.com/") {
+                                openURL(url)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
                     }
                 }
-                .padding(16)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                .padding(.horizontal, 20)
+                .padding(18)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.horizontal, 24)
 
                 if watchlist.items.isEmpty {
                     Text("Your watchlist is empty. Tap + Watchlist on any movie or series.")
                         .font(.subheadline)
                         .foregroundColor(.white.opacity(0.6))
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 24)
                 } else {
                     Text("Watchlist")
                         .font(.title3.bold())
                         .foregroundColor(.white)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 24)
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 16)], spacing: 20) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: 16)], spacing: 20) {
                         ForEach(watchlist.items) { item in
                             Button {
                                 openDetail(item)
@@ -202,7 +212,7 @@ struct ContentView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 24)
                 }
             }
             .padding(.bottom, 40)

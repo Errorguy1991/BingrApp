@@ -6,6 +6,7 @@ struct HomeView: View {
     let onWatch: (MediaItem) -> Void
 
     @State private var heroItems: [MediaItem] = []
+    @State private var heroLogos: [Int: String] = [:]
     @State private var trendingMovies: [MediaItem] = []
     @State private var popularTV: [MediaItem] = []
     @State private var animeItems: [MediaItem] = []
@@ -17,12 +18,12 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 if isLoading && heroItems.isEmpty {
                     ProgressView("Loading Bingr...")
                         .tint(.white)
                         .foregroundColor(.white)
-                        .frame(maxWidth: .infinity, minHeight: 340)
+                        .frame(maxWidth: .infinity, minHeight: 420)
                 } else if let errorMessage = errorMessage, heroItems.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "wifi.exclamationmark")
@@ -38,12 +39,12 @@ struct HomeView: View {
                         .tint(.white)
                         .foregroundColor(.black)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 340)
+                    .frame(maxWidth: .infinity, minHeight: 420)
                 } else {
-                    HeroBannerView(items: heroItems, onWatch: onWatch, onDetails: onSelect)
+                    HeroBannerView(items: heroItems, heroLogos: heroLogos, onWatch: onWatch, onDetails: onSelect)
 
                     if filterMode == "all" || filterMode == "movie" {
-                        MediaCarouselRow(title: "Trending Movies", items: trendingMovies, ranked: true, onSelect: onSelect)
+                        MediaCarouselRow(title: "Trending Right Now", items: trendingMovies, ranked: true, onSelect: onSelect)
                         MediaCarouselRow(title: "Action & Adventure", items: actionItems, onSelect: onSelect)
                         MediaCarouselRow(title: "Comedy Hits", items: comedyItems, onSelect: onSelect)
                     }
@@ -58,8 +59,9 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(.bottom, 40)
+            .padding(.bottom, 48)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(Color.black)
         .refreshable {
             await loadData()
@@ -93,6 +95,19 @@ struct HomeView: View {
             case "tv": heroItems = t
             case "anime": heroItems = an
             default: heroItems = Array((m.prefix(3) + t.prefix(3)))
+            }
+
+            // Fetch title logo PNGs for the hero slides in background
+            let slides = Array(heroItems.prefix(6))
+            Task {
+                for item in slides {
+                    if let detail = try? await BingrAPI.shared.details(type: item.mediaType, id: item.id),
+                       let logo = detail.logo, !logo.isEmpty {
+                        await MainActor.run {
+                            heroLogos[item.id] = logo
+                        }
+                    }
+                }
             }
         } catch {
             errorMessage = error.localizedDescription
