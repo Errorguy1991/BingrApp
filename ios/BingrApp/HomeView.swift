@@ -6,16 +6,18 @@ struct HomeView: View {
     let onSelect: (MediaItem) -> Void
     let onWatch: (MediaItem) -> Void
     var onOpenSearch: (() -> Void)? = nil
+    var onBrowseFilter: ((BrowseFilter) -> Void)? = nil
+    var onOpenWeb: ((String, URL) -> Void)? = nil
 
     @State private var heroItems: [MediaItem] = []
     @State private var heroLogos: [Int: String] = [:]
     @State private var heroTrailers: [Int: String] = [:]
     @State private var trendingMovies: [MediaItem] = []
+    @State private var newMovies: [MediaItem] = []
     @State private var popularTV: [MediaItem] = []
+    @State private var topRatedTV: [MediaItem] = []
     @State private var animeItems: [MediaItem] = []
     @State private var actionItems: [MediaItem] = []
-    @State private var scifiItems: [MediaItem] = []
-    @State private var comedyItems: [MediaItem] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
 
@@ -53,19 +55,65 @@ struct HomeView: View {
                             onDetails: onSelect
                         )
 
-                        if filterMode == "all" || filterMode == "movie" {
-                            MediaCarouselRow(title: "Trending Right Now", items: trendingMovies, ranked: true, onSelect: onSelect)
-                            MediaCarouselRow(title: "Action & Adventure", items: actionItems, onSelect: onSelect)
-                            MediaCarouselRow(title: "Comedy Hits", items: comedyItems, onSelect: onSelect)
-                        }
-
-                        if filterMode == "all" || filterMode == "tv" {
-                            MediaCarouselRow(title: "Popular TV Shows", items: popularTV, ranked: filterMode == "tv", onSelect: onSelect)
-                            MediaCarouselRow(title: "Sci-Fi & Fantasy", items: scifiItems, onSelect: onSelect)
-                        }
-
-                        if filterMode == "all" || filterMode == "anime" {
-                            MediaCarouselRow(title: "Anime & Animation", items: animeItems, ranked: filterMode == "anime", onSelect: onSelect)
+                        if filterMode == "all" {
+                            MediaCarouselRow(
+                                title: "Trending Right Now",
+                                items: trendingMovies,
+                                ranked: true,
+                                onViewAll: { onBrowseFilter?(BrowseFilter(title: "Trending Right Now", mediaType: "movie")) },
+                                onSelect: onSelect
+                            )
+                            MediaCarouselRow(
+                                title: "New Movies",
+                                items: newMovies,
+                                onViewAll: { onBrowseFilter?(BrowseFilter(title: "New Movies", mediaType: "movie", sortBy: "release_date.desc")) },
+                                onSelect: onSelect
+                            )
+                            MediaCarouselRow(
+                                title: "Popular TV Shows",
+                                items: popularTV,
+                                onViewAll: { onBrowseFilter?(BrowseFilter(title: "Popular TV Shows", mediaType: "tv")) },
+                                onSelect: onSelect
+                            )
+                            StudioCarouselRow(studios: BingrCatalog.studios) { studio in
+                                onBrowseFilter?(BrowseFilter(title: studio.name, mediaType: "tv", networkId: studio.networkId))
+                            }
+                            MediaCarouselRow(
+                                title: "Blockbuster Action Movies",
+                                items: actionItems,
+                                onViewAll: { onBrowseFilter?(BrowseFilter(title: "Blockbuster Action Movies", mediaType: "movie", genreId: 28)) },
+                                onSelect: onSelect
+                            )
+                            TileCarouselRow(title: "Popular Genres", tiles: BingrCatalog.genres) { tile in
+                                if let f = tile.filter { onBrowseFilter?(f) }
+                            }
+                            MediaCarouselRow(
+                                title: "Top Rated TV Shows",
+                                items: topRatedTV,
+                                onViewAll: { onBrowseFilter?(BrowseFilter(title: "Top Rated TV Shows", mediaType: "tv", sortBy: "vote_average.desc")) },
+                                onSelect: onSelect
+                            )
+                            TileCarouselRow(title: "Popular Languages", tiles: BingrCatalog.languages) { tile in
+                                if let f = tile.filter { onBrowseFilter?(f) }
+                            }
+                            MediaCarouselRow(
+                                title: "Anime & Animation",
+                                items: animeItems,
+                                onViewAll: { onBrowseFilter?(BrowseFilter(title: "Anime & Animation", mediaType: "tv", genreId: 16)) },
+                                onSelect: onSelect
+                            )
+                        } else if filterMode == "movie" {
+                            MediaCarouselRow(title: "Trending Movies", items: trendingMovies, ranked: true, onSelect: onSelect)
+                            MediaCarouselRow(title: "New Movies", items: newMovies, onSelect: onSelect)
+                            MediaCarouselRow(title: "Blockbuster Action Movies", items: actionItems, onSelect: onSelect)
+                        } else if filterMode == "tv" {
+                            MediaCarouselRow(title: "Popular TV Shows", items: popularTV, ranked: true, onSelect: onSelect)
+                            MediaCarouselRow(title: "Top Rated TV Shows", items: topRatedTV, onSelect: onSelect)
+                            StudioCarouselRow(studios: BingrCatalog.studios) { studio in
+                                onBrowseFilter?(BrowseFilter(title: studio.name, mediaType: "tv", networkId: studio.networkId))
+                            }
+                        } else if filterMode == "anime" {
+                            MediaCarouselRow(title: "Anime & Animation", items: animeItems, ranked: true, onSelect: onSelect)
                         }
                     }
                 }
@@ -77,7 +125,6 @@ struct HomeView: View {
                 await loadData()
             }
 
-            // iPhone Mobile Top Overlay Header (matching bingr.ac mobile)
             if sizeClass == .compact {
                 HStack {
                     BingrLogoMark(size: 32)
@@ -114,19 +161,19 @@ struct HomeView: View {
         errorMessage = nil
         do {
             async let movies = BingrAPI.shared.discover(type: "movie")
+            async let newM = BingrAPI.shared.discover(type: "movie", page: 2)
             async let tv = BingrAPI.shared.discover(type: "tv")
+            async let topTV = BingrAPI.shared.discover(type: "tv", sortBy: "vote_average.desc")
             async let anime = BingrAPI.shared.discover(type: "tv", genre: 16)
             async let action = BingrAPI.shared.discover(type: "movie", genre: 28)
-            async let scifi = BingrAPI.shared.discover(type: "tv", genre: 10765)
-            async let comedy = BingrAPI.shared.discover(type: "movie", genre: 35)
 
-            let (m, t, an, ac, sf, co) = try await (movies, tv, anime, action, scifi, comedy)
+            let (m, nm, t, tt, an, ac) = try await (movies, newM, tv, topTV, anime, action)
             trendingMovies = m
+            newMovies = nm
             popularTV = t
+            topRatedTV = tt
             animeItems = an
             actionItems = ac
-            scifiItems = sf
-            comedyItems = co
 
             switch filterMode {
             case "movie": heroItems = m
@@ -135,7 +182,6 @@ struct HomeView: View {
             default: heroItems = Array((m.prefix(3) + t.prefix(3)))
             }
 
-            // Fetch title logos + trailers for the hero slides
             let slides = Array(heroItems.prefix(6))
             Task {
                 for item in slides {

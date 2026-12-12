@@ -12,7 +12,14 @@ final class BingrAPI {
         self.session = URLSession(configuration: config)
     }
 
-    func discover(type: String, genre: Int? = nil, sortBy: String = "popularity.desc", page: Int = 1) async throws -> [MediaItem] {
+    func discover(
+        type: String,
+        genre: Int? = nil,
+        language: String? = nil,
+        network: Int? = nil,
+        sortBy: String = "popularity.desc",
+        page: Int = 1
+    ) async throws -> [MediaItem] {
         var comps = URLComponents(string: "\(baseURL)/discover/\(type)")!
         var items = [
             URLQueryItem(name: "sort_by", value: sortBy),
@@ -20,6 +27,12 @@ final class BingrAPI {
         ]
         if let genre = genre {
             items.append(URLQueryItem(name: "genre", value: String(genre)))
+        }
+        if let language = language, !language.isEmpty {
+            items.append(URLQueryItem(name: "with_original_language", value: language))
+        }
+        if let network = network {
+            items.append(URLQueryItem(name: "with_networks", value: String(network)))
         }
         comps.queryItems = items
         let resp: DiscoverResponse = try await fetch(comps.url!)

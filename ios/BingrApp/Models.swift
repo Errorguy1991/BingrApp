@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct DiscoverResponse: Codable {
     let page: Int?
@@ -119,4 +120,32 @@ struct WatchTarget: Identifiable, Hashable {
         }
         return "Movie"
     }
+}
+
+struct BrowseFilter: Identifiable, Hashable {
+    let id = UUID()
+    let title: String
+    let mediaType: String
+    var genreId: Int? = nil
+    var language: String? = nil
+    var networkId: Int? = nil
+    var sortBy: String = "popularity.desc"
+}
+
+struct StudioItem: Identifiable {
+    let id = UUID()
+    let name: String
+    let subtitle: String?
+    let accentColor: Color
+    let networkId: Int
+}
+
+struct CategoryTile: Identifiable {
+    let id = UUID()
+    let title: String
+    let subtitle: String?
+    let colors: [Color]
+    let icon: String?
+    var filter: BrowseFilter? = nil
+    var webURL: URL? = nil
 }

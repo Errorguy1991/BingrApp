@@ -3,9 +3,12 @@ import SwiftUI
 enum NavTab: String, CaseIterable, Identifiable {
     case home = "Home"
     case search = "Search"
-    case tv = "TV Shows"
+    case tv = "TV"
     case anime = "Anime"
     case movies = "Movies"
+    case sports = "Sports"
+    case sparks = "Sparks"
+    case categories = "Categories"
     case space = "My Space"
 
     var id: String { rawValue }
@@ -16,10 +19,24 @@ enum NavTab: String, CaseIterable, Identifiable {
         case .search: return "magnifyingglass"
         case .tv: return "tv"
         case .anime: return "sparkles"
-        case .movies: return "film"
+        case .movies: return "popcorn"
+        case .sports: return "sportscourt"
+        case .sparks: return "bolt"
+        case .categories: return "square.grid.2x2"
         case .space: return "person.circle"
         }
     }
+}
+
+enum RouteDestination: Hashable {
+    case detail(MediaItem)
+    case filtered(BrowseFilter)
+}
+
+struct WebPageTarget: Identifiable {
+    let id = UUID()
+    let title: String
+    let url: URL
 }
 
 struct ContentView: View {
@@ -29,13 +46,16 @@ struct ContentView: View {
     @EnvironmentObject private var adBlocker: AdBlocker
 
     @State private var selectedTab: NavTab = .home
-    @State private var path: [MediaItem] = []
+    @State private var path: [RouteDestination] = []
     @State private var activeWatchTarget: WatchTarget?
+    @State private var activeWebPage: WebPageTarget?
+
+    private let iPhoneTabs: [NavTab] = [.home, .search, .movies, .categories, .space]
 
     var body: some View {
         Group {
             if sizeClass == .regular {
-                // iPadOS: Floating transparent gradient icon rail over full-bleed content (matching bingr.ac)
+                // iPadOS: All 9 icons in floating transparent gradient rail (exact match to bingr.ac)
                 ZStack(alignment: .leading) {
                     mainNavigation
                         .padding(.leading, 72)
@@ -46,11 +66,11 @@ struct ContentView: View {
             } else {
                 // iPhone: Clean dark bottom TabView
                 TabView(selection: $selectedTab) {
-                    ForEach(NavTab.allCases) { tab in
+                    ForEach(iPhoneTabs) { tab in
                         NavigationStack(path: $path) {
                             tabContent(for: tab)
-                                .navigationDestination(for: MediaItem.self) { item in
-                                    detailScreen(for: item)
+                                .navigationDestination(for: RouteDestination.self) { dest in
+                                    destinationView(dest)
                                 }
                         }
                         .tabItem {
@@ -65,10 +85,13 @@ struct ContentView: View {
         .fullScreenCover(item: $activeWatchTarget) { target in
             PlayerWebSheet(target: target)
         }
+        .fullScreenCover(item: $activeWebPage) { page in
+            AdFreeWebPageSheet(title: page.title, url: page.url)
+        }
     }
 
     private var sidebarRail: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 16) {
             Button {
                 selectedTab = .home
                 path.removeAll()
@@ -76,28 +99,34 @@ struct ContentView: View {
                 BingrLogoMark(size: 36)
             }
             .buttonStyle(.plain)
-            .padding(.top, 22)
-            .padding(.bottom, 10)
+            .padding(.top, 20)
+            .padding(.bottom, 8)
 
             ForEach(NavTab.allCases) { tab in
                 let isSelected = selectedTab == tab
                 Button {
-                    selectedTab = tab
-                    path.removeAll()
+                    if tab == .sports {
+                        activeWebPage = WebPageTarget(title: "Sports", url: URL(string: "https://bingr.ac/sports")!)
+                    } else if tab == .sparks {
+                        activeWebPage = WebPageTarget(title: "Sparks", url: URL(string: "https://bingr.ac/live-tv")!)
+                    } else {
+                        selectedTab = tab
+                        path.removeAll()
+                    }
                 } label: {
                     ZStack(alignment: .leading) {
                         if isSelected {
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(Color.white)
-                                .frame(width: 3, height: 24)
+                                .frame(width: 3, height: 22)
                         }
 
                         Image(systemName: tab.icon)
-                            .font(.system(size: isSelected ? 22 : 20, weight: isSelected ? .semibold : .light))
+                            .font(.system(size: isSelected ? 20 : 18, weight: isSelected ? .semibold : .light))
                             .foregroundColor(isSelected ? .white : .white.opacity(0.55))
                             .frame(maxWidth: .infinity)
                     }
-                    .frame(height: 36)
+                    .frame(height: 32)
                 }
                 .buttonStyle(.plain)
             }
@@ -119,28 +148,70 @@ struct ContentView: View {
     private var mainNavigation: some View {
         NavigationStack(path: $path) {
             tabContent(for: selectedTab)
-                .navigationDestination(for: MediaItem.self) { item in
-                    detailScreen(for: item)
+                .navigationDestination(for: RouteDestination.self) { dest in
+                    destinationView(dest)
                 }
         }
         .tint(.white)
     }
 
     @ViewBuilder
+    private func destinationView(_ dest: RouteDestination) -> some View {
+        switch dest {
+        case .detail(let item):
+            detailScreen(for: item)
+        case .filtered(let filter):
+            FilteredGridView(filter: filter, onSelect: openDetail)
+        }
+    }
+
+    @ViewBuilder
     private func tabContent(for tab: NavTab) -> some View {
         switch tab {
         case .home:
-            HomeView(filterMode: "all", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
+            HomeView(
+                filterMode: "all",
+                onSelect: openDetail,
+                onWatch: quickWatch,
+                onOpenSearch: { selectedTab = .search },
+                onBrowseFilter: openFilter,
+                onOpenWeb: openWeb
+            )
         case .movies:
-            HomeView(filterMode: "movie", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
+            HomeView(
+                filterMode: "movie",
+                onSelect: openDetail,
+                onWatch: quickWatch,
+                onOpenSearch: { selectedTab = .search },
+                onBrowseFilter: openFilter,
+                onOpenWeb: openWeb
+            )
         case .tv:
-            HomeView(filterMode: "tv", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
+            HomeView(
+                filterMode: "tv",
+                onSelect: openDetail,
+                onWatch: quickWatch,
+                onOpenSearch: { selectedTab = .search },
+                onBrowseFilter: openFilter,
+                onOpenWeb: openWeb
+            )
         case .anime:
-            HomeView(filterMode: "anime", onSelect: openDetail, onWatch: quickWatch, onOpenSearch: { selectedTab = .search })
+            HomeView(
+                filterMode: "anime",
+                onSelect: openDetail,
+                onWatch: quickWatch,
+                onOpenSearch: { selectedTab = .search },
+                onBrowseFilter: openFilter,
+                onOpenWeb: openWeb
+            )
         case .search:
             ExploreView(onSelect: openDetail)
+        case .categories:
+            CategoriesView(onBrowseFilter: openFilter, onOpenWeb: openWeb)
         case .space:
             mySpaceView
+        case .sports, .sparks:
+            HomeView(filterMode: "all", onSelect: openDetail, onWatch: quickWatch)
         }
     }
 
@@ -153,14 +224,10 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 24)
 
-                // Ad-Free & uBlockDNS Card (no paid entitlement needed)
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Label(adBlocker.statusMessage, systemImage: "shield.checkmark.fill")
-                            .font(.headline)
-                            .foregroundColor(.green)
-                        Spacer()
-                    }
+                    Label(adBlocker.statusMessage, systemImage: "shield.checkmark.fill")
+                        .font(.headline)
+                        .foregroundColor(.green)
                     Text("Profile Key: \(adBlocker.ublockProfileKey)")
                         .font(.caption)
                         .foregroundColor(.white.opacity(0.7))
@@ -227,13 +294,21 @@ struct ContentView: View {
                 activeWatchTarget = target
             },
             onSelectSimilar: { sim in
-                path.append(sim)
+                path.append(.detail(sim))
             }
         )
     }
 
     private func openDetail(_ item: MediaItem) {
-        path.append(item)
+        path.append(.detail(item))
+    }
+
+    private func openFilter(_ filter: BrowseFilter) {
+        path.append(.filtered(filter))
+    }
+
+    private func openWeb(_ title: String, _ url: URL) {
+        activeWebPage = WebPageTarget(title: title, url: url)
     }
 
     private func quickWatch(_ item: MediaItem) {
@@ -244,5 +319,47 @@ struct ContentView: View {
             season: item.mediaType == "tv" ? 1 : nil,
             episode: item.mediaType == "tv" ? 1 : nil
         )
+    }
+}
+
+struct AdFreeWebPageSheet: View {
+    let title: String
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var adBlocker: AdBlocker
+    @State private var isLoading = true
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.ignoresSafeArea()
+            AdFreePlayerWebView(
+                url: url,
+                contentRuleList: adBlocker.contentRuleList,
+                antiAdScript: adBlocker.makeAntiAdUserScript(),
+                isLoading: $isLoading
+            )
+            .ignoresSafeArea(edges: .bottom)
+
+            HStack {
+                Button { dismiss() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.down")
+                        Text("Back")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(.ultraThinMaterial, in: Capsule())
+                }
+                Text(title)
+                    .font(.subheadline.bold())
+                    .foregroundColor(.white)
+                Spacer()
+                if isLoading { ProgressView().tint(.white) }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+        }
     }
 }
